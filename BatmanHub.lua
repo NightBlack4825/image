@@ -1952,14 +1952,31 @@ end
 end
 
 -- Minimizar / restaurar
+-- isAnimating nunca fica preso: cada animacao tem um "token" e um timer de seguranca; a etapa final so vale se ainda for a animacao atual
 local isAnimating = false
+local animToken = 0
+
+local function beginAnim()
+	animToken += 1
+	local my = animToken
+	isAnimating = true
+	task.delay(0.9, function()
+		if animToken == my then isAnimating = false end
+	end)
+	return my
+end
+
+local function endAnim(my)
+	if animToken == my then isAnimating = false end
+end
 
 local function minimizeToBatButton()
 	if isAnimating or not main.Visible then return end
-	isAnimating = true
+	local my = beginAnim()
 
 	local shrink = tw(uiScale, 0.16, { Scale = math.max(currentResponsiveScale * 0.85, 0.25) })
 	shrink.Completed:Connect(function()
+		if animToken ~= my then return end
 		main.Visible = false
 		uiScale.Scale = currentResponsiveScale
 
@@ -1967,17 +1984,18 @@ local function minimizeToBatButton()
 		batMiniBtn.Visible = true
 		local pop = tw(miniScale, 0.18, { Scale = 1 })
 		pop.Completed:Connect(function()
-			isAnimating = false
+			endAnim(my)
 		end)
 	end)
 end
 
 local function restoreFromBatButton()
 	if isAnimating or main.Visible then return end
-	isAnimating = true
+	local my = beginAnim()
 
 	local hideMini = tw(miniScale, 0.12, { Scale = 0.7 })
 	hideMini.Completed:Connect(function()
+		if animToken ~= my then return end
 		batMiniBtn.Visible = false
 		miniScale.Scale = 1
 
@@ -1986,7 +2004,7 @@ local function restoreFromBatButton()
 		main.Visible = true
 		local openWin = tw(uiScale, 0.18, { Scale = currentResponsiveScale })
 		openWin.Completed:Connect(function()
-			isAnimating = false
+			endAnim(my)
 		end)
 	end)
 end
@@ -2005,9 +2023,15 @@ do
 			input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					dragging = false
-					if not wasDragged then
-						restoreFromBatButton()
-					end
+					if wasDragged or not batMiniBtn.Visible then return end
+					-- so abre se o botao foi solto em cima do proprio quadrado (soltar o mouse em outro lugar nao abre a UI)
+					local pos = input.Position
+					local ap, as = batMiniBtn.AbsolutePosition, batMiniBtn.AbsoluteSize
+					local inset = game:GetService("GuiService"):GetGuiInset()
+					local px, py = pos.X, pos.Y
+					local inside = (px >= ap.X - 6 and px <= ap.X + as.X + 6) and (py >= ap.Y - 6 and py <= ap.Y + as.Y + 6)
+						or (px >= ap.X - 6 and px <= ap.X + as.X + 6 and py + inset.Y >= ap.Y - 6 and py + inset.Y <= ap.Y + as.Y + 6)
+					if inside then restoreFromBatButton() end
 				end
 			end)
 		end
