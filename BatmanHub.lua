@@ -128,6 +128,14 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.IgnoreGuiInset = true
 screenGui.Parent = playerGui
 
+-- Desliga a tradução automática do Roblox em todos os textos da UI
+screenGui.AutoLocalize = false
+screenGui.DescendantAdded:Connect(function(d)
+	if d:IsA("GuiObject") then
+		d.AutoLocalize = false
+	end
+end)
+
 -- Botão quadrado minimizado
 local batMiniBtn = Instance.new("ImageButton")
 batMiniBtn.Name = "BatmanMiniSquare"
@@ -460,7 +468,7 @@ do
 end
 
 -- Redimensionar a janela (alça no canto inferior direito)
-local MIN_W, MIN_H, MAX_W, MAX_H = 560, 300, 900, 620
+local MIN_W, MIN_H, MAX_W, MAX_H = 560, 300, 1920, 1080
 
 local grip = Instance.new("TextButton")
 grip.Name = "ResizeGrip"
