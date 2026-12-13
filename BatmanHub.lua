@@ -60,9 +60,51 @@ local function stroke(parent, color, thickness)
 	return s
 end
 
+local TAP_MOVE = 10 -- pixels: mexeu mais que isso = foi arrasto, nao clique
+local function isPointer(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+end
+
+-- clique de verdade: so dispara se soltar em cima do proprio botao e sem arrastar (rolar a lista / arrastar a janela nao clica)
+local function tap(obj, fn)
+	obj.InputBegan:Connect(function(input)
+		if not isPointer(input) then return end
+		local startPos = input.Position
+		local moved = false
+		local conn
+		conn = input.Changed:Connect(function()
+			if (input.Position - startPos).Magnitude > TAP_MOVE then moved = true end
+			if input.UserInputState ~= Enum.UserInputState.End then return end
+			conn:Disconnect()
+			if moved or (input.Position - startPos).Magnitude > TAP_MOVE then return end
+			if not obj.Parent then return end
+			local ap, as = obj.AbsolutePosition, obj.AbsoluteSize
+			local inset = game:GetService("GuiService"):GetGuiInset()
+			local px, py = input.Position.X, input.Position.Y
+			local function inside(y)
+				return px >= ap.X - 4 and px <= ap.X + as.X + 4 and y >= ap.Y - 4 and y <= ap.Y + as.Y + 4
+			end
+			if inside(py) or inside(py + inset.Y) then
+				if fn then fn() end
+			end
+		end)
+	end)
+end
+
 local function pressFx(btn)
 	local sc = Instance.new("UIScale")
 	sc.Parent = btn
+	-- se o dedo arrastou e o evento de soltar nao chegou, o botao nao fica preso encolhido
+	btn.InputBegan:Connect(function(input)
+		if not isPointer(input) then return end
+		local conn
+		conn = input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				conn:Disconnect()
+				tw(sc, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+			end
+		end)
+	end)
 	btn.MouseButton1Down:Connect(function()
 		tw(sc, 0.08, { Scale = 0.94 })
 	end)
@@ -180,7 +222,8 @@ local BASE_W, BASE_H = 616, 370
 local main = Instance.new("Frame")
 main.Name = "MainWindow"
 main.Size = UDim2.fromOffset(BASE_W, BASE_H)
-main.Position = UDim2.new(0.5, -BASE_W / 2, 0.5, -BASE_H / 2)
+main.AnchorPoint = Vector2.new(0.5, 0.5)
+main.Position = UDim2.new(0.5, 0, 0.5, 0)
 main.BackgroundColor3 = Theme.BgPitch
 main.BorderSizePixel = 0
 main.ClipsDescendants = true
@@ -196,8 +239,9 @@ uiScale.Parent = main
 local function calcResponsiveScale()
 	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 	local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-	local padX = isMobile and 42 or 28
-	local padY = isMobile and 34 or 28
+	-- no celular deixa folga para a barra superior do Roblox, notch e botoes de tela
+	local padX = isMobile and 64 or 28
+	local padY = isMobile and 72 or 28
 	local sx = (vp.X - padX) / BASE_W
 	local sy = (vp.Y - padY) / BASE_H
 	local cap = isMobile and 0.82 or 1.04
@@ -493,7 +537,7 @@ for _, p in ipairs({ { 19, 19 }, { 12, 19 }, { 19, 12 } }) do
 end
 
 do
-	local resizing, dragInput, startPos, startVW, startVH = false, nil, nil, 0, 0
+	local resizing, dragInput, startPos, startVW, startVH, startTL = false, nil, nil, 0, 0, Vector2.zero
 
 	grip.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -502,6 +546,7 @@ do
 			startPos = input.Position
 			-- tamanho VISUAL da janela na tela (ja inclui a escala atual)
 			startVW, startVH = main.AbsoluteSize.X, main.AbsoluteSize.Y
+			startTL = main.AbsolutePosition -- canto superior esquerdo visual (fica parado enquanto redimensiona)
 			input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					resizing = false
@@ -532,10 +577,10 @@ do
 		-- o espaco que sobra (janela mais larga/alta que a proporcao base) vira area util extra
 		main.Size = UDim2.fromOffset(vw / sc, vh / sc)
 
-		local p = main.AbsolutePosition
-		local dx = math.clamp(p.X, 6, math.max(6, vp.X - vw - 6)) - p.X
-		local dy = math.clamp(p.Y, 6, math.max(6, vp.Y - vh - 6)) - p.Y
-		main.Position += UDim2.fromOffset(dx, dy)
+		-- ancora no centro: reposiciona para o canto superior esquerdo nao andar, sempre dentro da tela
+		local tlx = math.clamp(startTL.X, 6, math.max(6, vp.X - vw - 6))
+		local tly = math.clamp(startTL.Y, 6, math.max(6, vp.Y - vh - 6))
+		main.Position = UDim2.fromOffset(tlx + vw / 2, tly + vh / 2)
 	end)
 end
 
@@ -931,7 +976,7 @@ local function createTab(tabName)
 	tw(page, 0.3, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Quint)
 end
 
-	btn.MouseButton1Click:Connect(selectTab)
+	tap(btn, selectTab)
 	tabObj.Select = selectTab
 
 	if #tabs == 1 then
@@ -1079,7 +1124,7 @@ end
 				if callback then callback(state) end
 			end
 
-			sw.MouseButton1Click:Connect(function()
+			tap(sw, function()
 				setVal(not state)
 			end)
 
@@ -1130,7 +1175,7 @@ end
 						tw(cDot, 0.14, { Position = v and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3) })
 					end)
 
-					cSw.MouseButton1Click:Connect(function()
+					tap(cSw, function()
 						setVal(not state)
 					end)
 
@@ -1189,7 +1234,7 @@ end
 				tw(b, 0.12, { BackgroundColor3 = Theme.BgPitch })
 				tw(bStroke, 0.12, { Color = Theme.BorderLight })
 			end)
-			b.MouseButton1Click:Connect(function()
+			tap(b, function()
 				if callback then callback() end
 			end)
 
@@ -1231,7 +1276,7 @@ end
 					corner(cBtn, 8)
 					stroke(cBtn, Theme.BorderLight, 1)
 
-					cBtn.MouseButton1Click:Connect(function()
+					tap(cBtn, function()
 						if callback then callback() end
 					end)
 
@@ -1540,7 +1585,7 @@ end
 
 						view.Buttons[opt] = { Btn = ob, Ind = ind, Stroke = indStroke }
 
-						ob.MouseButton1Click:Connect(function()
+						tap(ob, function()
 							setVal(opt)
 							if not multi then
 								setOpen(false)
@@ -1549,7 +1594,7 @@ end
 					end
 				end
 
-				head.MouseButton1Click:Connect(function()
+				tap(head, function()
 					setOpen(not view.Open)
 				end)
 
@@ -1861,7 +1906,7 @@ end
 				tw(join, 0.12, { BackgroundColor3 = Theme.RedAccent })
 				tw(joinStroke, 0.12, { Color = Theme.RedBright })
 			end)
-			join.MouseButton1Click:Connect(function()
+			tap(join, function()
 				joinDiscord(link, join, "Join")
 			end)
 
@@ -1905,7 +1950,7 @@ end
 					stroke(cBtn, Theme.RedBright, 1)
 					pressFx(cBtn)
 
-					cBtn.MouseButton1Click:Connect(function()
+					tap(cBtn, function()
 						joinDiscord(link, cBtn, "Join")
 					end)
 
@@ -2068,7 +2113,7 @@ do
 	end)
 end
 
-closeBtn.MouseButton1Click:Connect(minimizeToBatButton)
+tap(closeBtn, minimizeToBatButton)
 
 UserInputService.InputBegan:Connect(function(input, gp)
 	if gp or not screenGui.Parent then return end
