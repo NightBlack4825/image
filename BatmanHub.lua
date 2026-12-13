@@ -2065,50 +2065,53 @@ local function restoreFromBatButton()
 	end)
 end
 
+-- Botao quadrado minimizado: arrastar x clicar
+-- (o log do diagnostico mostrou que o estado de arrasto ficava preso em handlers antigos do mesmo InputObject;
+--  agora o arrasto usa UM unico par de eventos globais e so abre se soltar sem ter arrastado)
 do
-	local dragging, dragInput, dragStart, startPos, wasDragged = false, nil, nil, nil, false
+	local dragging, active, dragStart, startPos, moved = false, nil, nil, nil, false
 
 	batMiniBtn.InputBegan:Connect(function(input)
-		if isAnimating then return end
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			wasDragged = false
-			dragStart = input.Position
-			startPos = batMiniBtn.Position
-
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-					if wasDragged or not batMiniBtn.Visible then return end
-					-- so abre se o botao foi solto em cima do proprio quadrado (soltar o mouse em outro lugar nao abre a UI)
-					local pos = input.Position
-					local ap, as = batMiniBtn.AbsolutePosition, batMiniBtn.AbsoluteSize
-					local inset = game:GetService("GuiService"):GetGuiInset()
-					local px, py = pos.X, pos.Y
-					local inside = (px >= ap.X - 6 and px <= ap.X + as.X + 6) and (py >= ap.Y - 6 and py <= ap.Y + as.Y + 6)
-						or (px >= ap.X - 6 and px <= ap.X + as.X + 6 and py + inset.Y >= ap.Y - 6 and py + inset.Y <= ap.Y + as.Y + 6)
-					if inside then restoreFromBatButton() end
-				end
-			end)
-		end
-	end)
-
-	batMiniBtn.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
-		end
+		if isAnimating or not isPointer(input) then return end
+		dragging = true
+		active = input
+		moved = false
+		dragStart = input.Position
+		startPos = batMiniBtn.Position
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if input == dragInput and dragging then
-			local delta = input.Position - dragStart
-			if delta.Magnitude > 7 then
-				wasDragged = true
-			end
+		if not dragging then return end
+		local isMove = input.UserInputType == Enum.UserInputType.MouseMovement
+			or (input.UserInputType == Enum.UserInputType.Touch and input == active)
+		if not isMove then return end
+		local delta = input.Position - dragStart
+		if not moved and delta.Magnitude > TAP_MOVE then
+			moved = true
+		end
+		if moved then
 			batMiniBtn.Position = UDim2.new(
 				startPos.X.Scale, startPos.X.Offset + delta.X,
 				startPos.Y.Scale, startPos.Y.Offset + delta.Y
 			)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if not dragging or not isPointer(input) then return end
+		if input.UserInputType == Enum.UserInputType.Touch and input ~= active then return end
+		dragging = false
+		active = nil
+		if moved or not batMiniBtn.Visible then return end
+		-- clique: so abre se soltou em cima do proprio quadrado e quase sem mexer
+		if (input.Position - dragStart).Magnitude > TAP_MOVE then return end
+		local ap, as = batMiniBtn.AbsolutePosition, batMiniBtn.AbsoluteSize
+		local inset = game:GetService("GuiService"):GetGuiInset()
+		local function inside(y)
+			return input.Position.X >= ap.X - 6 and input.Position.X <= ap.X + as.X + 6 and y >= ap.Y - 6 and y <= ap.Y + as.Y + 6
+		end
+		if inside(input.Position.Y) or inside(input.Position.Y + inset.Y) then
+			restoreFromBatButton()
 		end
 	end)
 end
