@@ -65,28 +65,42 @@ local function isPointer(input)
 	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
 end
 
--- clique de verdade: so dispara se soltar em cima do proprio botao e sem arrastar (rolar a lista / arrastar a janela nao clica)
+-- clique de verdade: comecou no botao + soltou quase sem mexer = clique.
+-- (no celular a posicao do toque ao soltar vem com offset do GuiInset/UIScale, entao NAO checamos "soltou dentro";
+--  so o quanto o dedo andou. Rolar a lista / arrastar a janela anda mais que TAP_MOVE e nao clica.)
 local function tap(obj, fn)
+	local UIS = game:GetService("UserInputService")
+	local endConn, token = nil, 0
 	obj.InputBegan:Connect(function(input)
 		if not isPointer(input) then return end
+		if endConn then endConn:Disconnect(); endConn = nil end
+		token = token + 1
+		local my = token
 		local startPos = input.Position
-		local moved = false
-		local conn
-		conn = input.Changed:Connect(function()
-			if (input.Position - startPos).Magnitude > TAP_MOVE then moved = true end
-			if input.UserInputState ~= Enum.UserInputState.End then return end
-			conn:Disconnect()
-			if moved or (input.Position - startPos).Magnitude > TAP_MOVE then return end
-			if not obj.Parent then return end
-			local ap, as = obj.AbsolutePosition, obj.AbsoluteSize
-			local inset = game:GetService("GuiService"):GetGuiInset()
-			local px, py = input.Position.X, input.Position.Y
-			local function inside(y)
-				return px >= ap.X - 4 and px <= ap.X + as.X + 4 and y >= ap.Y - 4 and y <= ap.Y + as.Y + 4
+		local isTouch = input.UserInputType == Enum.UserInputType.Touch
+		local maxMove = 0
+		local moveConn
+		moveConn = UIS.InputChanged:Connect(function(i)
+			if my ~= token then moveConn:Disconnect(); return end
+			if (isTouch and i == input) or (not isTouch and i.UserInputType == Enum.UserInputType.MouseMovement) then
+				local d = (i.Position - startPos).Magnitude
+				if d > maxMove then maxMove = d end
 			end
-			if inside(py) or inside(py + inset.Y) then
-				if fn then fn() end
-			end
+		end)
+		endConn = UIS.InputEnded:Connect(function(i)
+			local same = isTouch and (i == input) or (not isTouch and i.UserInputType == Enum.UserInputType.MouseButton1)
+			if not same then return end
+			if endConn then endConn:Disconnect(); endConn = nil end
+			moveConn:Disconnect()
+			if my ~= token then return end
+			local d = (i.Position - startPos).Magnitude
+			if d > maxMove then maxMove = d end
+			if maxMove > TAP_MOVE or not obj.Parent then return end
+			if fn then fn() end
+		end)
+		-- seguranca: se o "soltar" nunca chegar, nao deixa o handler preso
+		task.delay(8, function()
+			if my == token and endConn then endConn:Disconnect(); endConn = nil; moveConn:Disconnect() end
 		end)
 	end)
 end
@@ -2105,14 +2119,7 @@ do
 		if moved or not batMiniBtn.Visible then return end
 		-- clique: so abre se soltou em cima do proprio quadrado e quase sem mexer
 		if (input.Position - dragStart).Magnitude > TAP_MOVE then return end
-		local ap, as = batMiniBtn.AbsolutePosition, batMiniBtn.AbsoluteSize
-		local inset = game:GetService("GuiService"):GetGuiInset()
-		local function inside(y)
-			return input.Position.X >= ap.X - 6 and input.Position.X <= ap.X + as.X + 6 and y >= ap.Y - 6 and y <= ap.Y + as.Y + 6
-		end
-		if inside(input.Position.Y) or inside(input.Position.Y + inset.Y) then
-			restoreFromBatButton()
-		end
+		restoreFromBatButton()
 	end)
 end
 
