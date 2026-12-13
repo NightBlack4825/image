@@ -204,8 +204,10 @@ local function calcResponsiveScale()
 	return math.clamp(math.min(sx, sy, cap), 0.5, cap)
 end
 
+local userScale = nil -- escala definida ao arrastar a alca de redimensionar (texto, botoes e linhas crescem juntos)
+
 local function applyResponsiveScale()
-	currentResponsiveScale = calcResponsiveScale()
+	currentResponsiveScale = userScale or calcResponsiveScale()
 	if main.Visible then
 		uiScale.Scale = currentResponsiveScale
 	end
@@ -468,7 +470,7 @@ do
 end
 
 -- Redimensionar a janela (alça no canto inferior direito)
-local MIN_W, MIN_H, MAX_W, MAX_H = 560, 300, 1920, 1080
+local MIN_SCALE, MAX_SCALE = 0.5, 3 -- limites do tamanho das letras/elementos ao redimensionar
 
 local grip = Instance.new("TextButton")
 grip.Name = "ResizeGrip"
@@ -491,14 +493,15 @@ for _, p in ipairs({ { 19, 19 }, { 12, 19 }, { 19, 12 } }) do
 end
 
 do
-	local resizing, dragInput, startPos, startW, startH = false, nil, nil, 0, 0
+	local resizing, dragInput, startPos, startVW, startVH = false, nil, nil, 0, 0
 
 	grip.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			resizing = true
 			dragInput = input
 			startPos = input.Position
-			startW, startH = main.Size.X.Offset, main.Size.Y.Offset
+			-- tamanho VISUAL da janela na tela (ja inclui a escala atual)
+			startVW, startVH = main.AbsoluteSize.X, main.AbsoluteSize.Y
 			input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					resizing = false
@@ -515,15 +518,23 @@ do
 	UserInputService.InputChanged:Connect(function(input)
 		if input ~= dragInput or not resizing then return end
 		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-		local s = uiScale.Scale
-		local d = (input.Position - startPos) / s
-		local w = math.clamp(startW + d.X, MIN_W, math.max(MIN_W, math.min(MAX_W, (vp.X - 12) / s)))
-		local h = math.clamp(startH + d.Y, MIN_H, math.max(MIN_H, math.min(MAX_H, (vp.Y - 12) / s)))
-		main.Size = UDim2.fromOffset(w, h)
+		local d = input.Position - startPos
+
+		-- tamanho visual desejado, dentro da tela
+		local vw = math.clamp(startVW + d.X, BASE_W * MIN_SCALE, math.max(BASE_W * MIN_SCALE, vp.X - 12))
+		local vh = math.clamp(startVH + d.Y, BASE_H * MIN_SCALE, math.max(BASE_H * MIN_SCALE, vp.Y - 12))
+
+		-- a escala acompanha o tamanho: letras, botoes, linhas e icones crescem junto com a janela
+		local sc = math.clamp(math.min(vw / BASE_W, vh / BASE_H), MIN_SCALE, MAX_SCALE)
+		userScale = sc
+		currentResponsiveScale = sc
+		uiScale.Scale = sc
+		-- o espaco que sobra (janela mais larga/alta que a proporcao base) vira area util extra
+		main.Size = UDim2.fromOffset(vw / sc, vh / sc)
 
 		local p = main.AbsolutePosition
-		local dx = math.clamp(p.X, 6, math.max(6, vp.X - w * s - 6)) - p.X
-		local dy = math.clamp(p.Y, 6, math.max(6, vp.Y - h * s - 6)) - p.Y
+		local dx = math.clamp(p.X, 6, math.max(6, vp.X - vw - 6)) - p.X
+		local dy = math.clamp(p.Y, 6, math.max(6, vp.Y - vh - 6)) - p.Y
 		main.Position += UDim2.fromOffset(dx, dy)
 	end)
 end
