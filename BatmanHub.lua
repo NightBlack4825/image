@@ -264,6 +264,8 @@ end
 
 local userScale = nil -- escala definida ao arrastar a alca de redimensionar (texto, botoes e linhas crescem juntos)
 
+local uiMult = 1 -- "UI Scale" (Small / Normal / Big)
+
 local function applyResponsiveScale()
 	currentResponsiveScale = userScale or calcResponsiveScale()
 	if main.Visible then
@@ -1023,7 +1025,7 @@ end
 		secLbl.BackgroundTransparency = 1
 		secLbl.Text = string.upper(secTitle)
 		secLbl.TextColor3 = Theme.White
-		secLbl.TextSize = 10
+		secLbl.TextSize = 11
 		secLbl.Font = Enum.Font.GothamBlack
 		secLbl.TextXAlignment = Enum.TextXAlignment.Left
 		secLbl.Parent = secTag
@@ -1089,7 +1091,7 @@ end
 			tLbl.BackgroundTransparency = 1
 			tLbl.Text = title
 			tLbl.TextColor3 = Theme.White
-			tLbl.TextSize = 11
+			tLbl.TextSize = 12
 			tLbl.Font = Enum.Font.GothamBold
 			tLbl.TextXAlignment = Enum.TextXAlignment.Left
 			tLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1102,7 +1104,7 @@ end
 				dLbl.BackgroundTransparency = 1
 				dLbl.Text = desc
 				dLbl.TextColor3 = Theme.TextDim
-				dLbl.TextSize = 9
+				dLbl.TextSize = 10
 				dLbl.Font = Enum.Font.Gotham
 				dLbl.TextXAlignment = Enum.TextXAlignment.Left
 				dLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1162,7 +1164,7 @@ end
 					cLbl.BackgroundTransparency = 1
 					cLbl.Text = title
 					cLbl.TextColor3 = Theme.White
-					cLbl.TextSize = 11
+					cLbl.TextSize = 12
 					cLbl.Font = Enum.Font.GothamBold
 					cLbl.TextXAlignment = Enum.TextXAlignment.Left
 					cLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1221,7 +1223,7 @@ end
 			tLbl.BackgroundTransparency = 1
 			tLbl.Text = title
 			tLbl.TextColor3 = Theme.White
-			tLbl.TextSize = 11
+			tLbl.TextSize = 12
 			tLbl.Font = Enum.Font.GothamBold
 			tLbl.TextXAlignment = Enum.TextXAlignment.Left
 			tLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1233,7 +1235,7 @@ end
 			b.BackgroundColor3 = Theme.BgPitch
 			b.Text = btnLabel or "RUN"
 			b.TextColor3 = Theme.White
-			b.TextSize = 10
+			b.TextSize = 11
 			b.Font = Enum.Font.GothamBlack
 			b.Parent = row
 			corner(b, 8)
@@ -1272,7 +1274,7 @@ end
 					cLbl.BackgroundTransparency = 1
 					cLbl.Text = title
 					cLbl.TextColor3 = Theme.White
-					cLbl.TextSize = 11
+					cLbl.TextSize = 12
 					cLbl.Font = Enum.Font.GothamBold
 					cLbl.TextXAlignment = Enum.TextXAlignment.Left
 					cLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1284,7 +1286,7 @@ end
 					cBtn.BackgroundColor3 = Theme.BgPitch
 					cBtn.Text = btnLabel or "RUN"
 					cBtn.TextColor3 = Theme.White
-					cBtn.TextSize = 10
+					cBtn.TextSize = 11
 					cBtn.Font = Enum.Font.GothamBlack
 					cBtn.Parent = cRow
 					corner(cBtn, 8)
@@ -1321,7 +1323,7 @@ end
 			topTxt.BackgroundTransparency = 1
 			topTxt.Text = title .. ": " .. fmt(cur)
 			topTxt.TextColor3 = Theme.White
-			topTxt.TextSize = 11
+			topTxt.TextSize = 12
 			topTxt.Font = Enum.Font.GothamBold
 			topTxt.TextXAlignment = Enum.TextXAlignment.Left
 			topTxt.Parent = row
@@ -1490,7 +1492,7 @@ end
 				tLbl.BackgroundTransparency = 1
 				tLbl.Text = title
 				tLbl.TextColor3 = Theme.White
-				tLbl.TextSize = 11
+				tLbl.TextSize = 12
 				tLbl.Font = Enum.Font.GothamBold
 				tLbl.TextXAlignment = Enum.TextXAlignment.Left
 				tLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1503,7 +1505,7 @@ end
 					dLbl.BackgroundTransparency = 1
 					dLbl.Text = desc
 					dLbl.TextColor3 = Theme.TextDim
-					dLbl.TextSize = 9
+					dLbl.TextSize = 10
 					dLbl.Font = Enum.Font.Gotham
 					dLbl.TextXAlignment = Enum.TextXAlignment.Left
 					dLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1525,7 +1527,7 @@ end
 				valLbl.BackgroundTransparency = 1
 				valLbl.Text = display()
 				valLbl.TextColor3 = Theme.White
-				valLbl.TextSize = 10
+				valLbl.TextSize = 11
 				valLbl.Font = Enum.Font.GothamBold
 				valLbl.TextXAlignment = Enum.TextXAlignment.Left
 				valLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1538,7 +1540,7 @@ end
 				arrow.BackgroundTransparency = 1
 				arrow.Text = "v"
 				arrow.TextColor3 = Theme.RedBright
-				arrow.TextSize = 10
+				arrow.TextSize = 11
 				arrow.Font = Enum.Font.GothamBlack
 				arrow.Parent = pill
 
@@ -1574,7 +1576,7 @@ end
 						ob.BackgroundColor3 = Theme.BgPitch
 						ob.Text = tostring(opt)
 						ob.TextColor3 = Theme.TextDim
-						ob.TextSize = 10
+						ob.TextSize = 11
 						ob.Font = Enum.Font.GothamBold
 						ob.TextXAlignment = Enum.TextXAlignment.Left
 						ob.AutoButtonColor = false
@@ -1683,7 +1685,7 @@ end
 			tLbl.BackgroundTransparency = 1
 			tLbl.Text = title
 			tLbl.TextColor3 = Theme.White
-			tLbl.TextSize = 11
+			tLbl.TextSize = 12
 			tLbl.Font = Enum.Font.GothamBold
 			tLbl.TextXAlignment = Enum.TextXAlignment.Left
 			tLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1696,7 +1698,7 @@ end
 				dLbl.BackgroundTransparency = 1
 				dLbl.Text = desc
 				dLbl.TextColor3 = Theme.TextDim
-				dLbl.TextSize = 9
+				dLbl.TextSize = 10
 				dLbl.Font = Enum.Font.Gotham
 				dLbl.TextXAlignment = Enum.TextXAlignment.Left
 				dLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1711,7 +1713,7 @@ end
 			box.PlaceholderText = placeholder or "Digite..."
 			box.PlaceholderColor3 = Theme.TextDim
 			box.TextColor3 = Theme.White
-			box.TextSize = 10
+			box.TextSize = 11
 			box.Font = Enum.Font.GothamBold
 			box.ClearTextOnFocus = false
 			box.Parent = row
@@ -1755,7 +1757,7 @@ end
 					cLbl.BackgroundTransparency = 1
 					cLbl.Text = title
 					cLbl.TextColor3 = Theme.White
-					cLbl.TextSize = 11
+					cLbl.TextSize = 12
 					cLbl.Font = Enum.Font.GothamBold
 					cLbl.TextXAlignment = Enum.TextXAlignment.Left
 					cLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1769,7 +1771,7 @@ end
 					cBox.PlaceholderText = placeholder or "Digite..."
 					cBox.PlaceholderColor3 = Theme.TextDim
 					cBox.TextColor3 = Theme.White
-					cBox.TextSize = 10
+					cBox.TextSize = 11
 					cBox.Font = Enum.Font.GothamBold
 					cBox.ClearTextOnFocus = false
 					cBox.Parent = cRow
@@ -1804,7 +1806,7 @@ end
 			tLbl.BackgroundTransparency = 1
 			tLbl.Text = title
 			tLbl.TextColor3 = Theme.White
-			tLbl.TextSize = 11
+			tLbl.TextSize = 12
 			tLbl.Font = Enum.Font.GothamBold
 			tLbl.TextXAlignment = Enum.TextXAlignment.Left
 			tLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1817,7 +1819,7 @@ end
 				sLbl.BackgroundTransparency = 1
 				sLbl.Text = subtitle
 				sLbl.TextColor3 = Theme.TextDim
-				sLbl.TextSize = 9
+				sLbl.TextSize = 10
 				sLbl.Font = Enum.Font.Gotham
 				sLbl.TextXAlignment = Enum.TextXAlignment.Left
 				sLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1843,7 +1845,7 @@ end
 			linkLbl.BackgroundTransparency = 1
 			linkLbl.Text = link
 			linkLbl.TextColor3 = Theme.Link
-			linkLbl.TextSize = 10
+			linkLbl.TextSize = 11
 			linkLbl.Font = Enum.Font.GothamBold
 			linkLbl.TextXAlignment = Enum.TextXAlignment.Left
 			linkLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1878,7 +1880,7 @@ end
 			nameLbl.BackgroundTransparency = 1
 			nameLbl.Text = title
 			nameLbl.TextColor3 = Theme.White
-			nameLbl.TextSize = 11
+			nameLbl.TextSize = 12
 			nameLbl.Font = Enum.Font.GothamBlack
 			nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 			nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1890,7 +1892,7 @@ end
 			descLbl.BackgroundTransparency = 1
 			descLbl.Text = desc or ""
 			descLbl.TextColor3 = Theme.TextDim
-			descLbl.TextSize = 9
+			descLbl.TextSize = 10
 			descLbl.Font = Enum.Font.Gotham
 			descLbl.TextXAlignment = Enum.TextXAlignment.Left
 			descLbl.TextYAlignment = Enum.TextYAlignment.Top
@@ -1904,7 +1906,7 @@ end
 			join.BackgroundColor3 = Theme.RedAccent
 			join.Text = "Join"
 			join.TextColor3 = Theme.White
-			join.TextSize = 10
+			join.TextSize = 11
 			join.Font = Enum.Font.GothamBlack
 			join.AutoButtonColor = false
 			join.Parent = inner
@@ -1944,7 +1946,7 @@ end
 					cLbl.BackgroundTransparency = 1
 					cLbl.Text = title
 					cLbl.TextColor3 = Theme.White
-					cLbl.TextSize = 11
+					cLbl.TextSize = 12
 					cLbl.Font = Enum.Font.GothamBold
 					cLbl.TextXAlignment = Enum.TextXAlignment.Left
 					cLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1956,7 +1958,7 @@ end
 					cBtn.BackgroundColor3 = Theme.RedAccent
 					cBtn.Text = "Join"
 					cBtn.TextColor3 = Theme.White
-					cBtn.TextSize = 10
+					cBtn.TextSize = 11
 					cBtn.Font = Enum.Font.GothamBlack
 					cBtn.AutoButtonColor = false
 					cBtn.Parent = cRow
@@ -1972,11 +1974,12 @@ end
 				end,
 			})
 		end
-		-- Linha de status somente leitura: "Status: Find Fruit"
+		-- Linha de status somente leitura: "Status: Find Fruit". Aceita varias linhas (\n) e quebra o texto, altura automatica
 		function sec.AddStatus(label, value)
 			addDiv()
 			local row = Instance.new("Frame")
-			row.Size = UDim2.new(1, 0, 0, 30)
+			row.Size = UDim2.new(1, 0, 0, 34)
+			row.AutomaticSize = Enum.AutomaticSize.Y
 			row.BackgroundColor3 = Theme.BgCardSel
 			row.BackgroundTransparency = 0.45
 			row.BorderSizePixel = 0
@@ -1984,7 +1987,7 @@ end
 
 			local dot = Instance.new("Frame")
 			dot.Size = UDim2.fromOffset(6, 6)
-			dot.Position = UDim2.new(0, 9, 0.5, -3)
+			dot.Position = UDim2.fromOffset(10, 14)
 			dot.BackgroundColor3 = Theme.RedBright
 			dot.BorderSizePixel = 0
 			dot.Parent = row
@@ -1992,19 +1995,50 @@ end
 			TweenService:Create(dot, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { BackgroundTransparency = 0.7 }):Play()
 
 			local txt = Instance.new("TextLabel")
-			txt.Size = UDim2.new(1, -28, 1, 0)
-			txt.Position = UDim2.fromOffset(22, 0)
+			txt.Size = UDim2.new(1, -30, 0, 0)
+			txt.AutomaticSize = Enum.AutomaticSize.Y
+			txt.Position = UDim2.fromOffset(24, 0)
 			txt.BackgroundTransparency = 1
 			txt.RichText = true
-			txt.TextSize = 11
-			txt.Font = Enum.Font.GothamBold
+			txt.TextSize = 13
+			txt.LineHeight = 1.18
+			txt.Font = Enum.Font.GothamMedium
 			txt.TextXAlignment = Enum.TextXAlignment.Left
-			txt.TextTruncate = Enum.TextTruncate.AtEnd
+			txt.TextYAlignment = Enum.TextYAlignment.Top
+			txt.TextWrapped = true
 			txt.TextColor3 = Theme.White
 			txt.Parent = row
 
+			local pad = Instance.new("UIPadding")
+			pad.PaddingTop = UDim.new(0, 9)
+			pad.PaddingBottom = UDim.new(0, 9)
+			pad.Parent = txt
+
+			local function esc(x)
+				return (tostring(x):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+			end
+
 			local function setText(v)
-				txt.Text = string.format('<font color="#A5A5B2">%s:</font> <font color="#FCFCFF">%s</font>', label, tostring(v))
+				v = tostring(v)
+				if v:find("\n", 1, true) then
+					-- varias linhas: titulo em cima; linhas "- item" viram lista; linhas sem "- " viram subtitulo
+					local out = { string.format('<font color="#A5A5B2"><b>%s</b></font>', esc(label)) }
+					for line in (v .. "\n"):gmatch("(.-)\n") do
+						if line == "" then
+							out[#out + 1] = " "
+						elseif line:sub(1, 2) == "- " then
+							out[#out + 1] = string.format('<font color="#FF3B3B">\u{2022}</font>  <font color="#FCFCFF">%s</font>', esc(line:sub(3)))
+						elseif line:match("^[^:]+:%s.+$") then
+							local k, val = line:match("^([^:]+):%s(.+)$")
+							out[#out + 1] = string.format('<font color="#A5A5B2">%s:</font> <font color="#FCFCFF">%s</font>', esc(k), esc(val))
+						else
+							out[#out + 1] = string.format('<font color="#FCFCFF"><b>%s</b></font>', esc(line))
+						end
+					end
+					txt.Text = table.concat(out, "\n")
+				else
+					txt.Text = string.format('<font color="#A5A5B2">%s:</font> <font color="#FCFCFF">%s</font>', esc(label), esc(v))
+				end
 			end
 			setText(value)
 
@@ -2318,8 +2352,24 @@ if SHOW_EXAMPLES then
 	secMisc.AddButton("Destroy GUI", "Fechar", function() screenGui:Destroy() end)
 end
 
+-- UI Scale (Small 0.8 / Normal 1 / Big 1.2): multiplica a escala automatica, sem passar da tela
+local function setUIScale(mult)
+	uiMult = tonumber(mult) or 1
+	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+	if uiMult == 1 then
+		userScale = nil
+	else
+		local fit = math.min((vp.X - 12) / BASE_W, (vp.Y - 12) / BASE_H)
+		userScale = math.clamp(math.min(calcResponsiveScale() * uiMult, fit), MIN_SCALE, MAX_SCALE)
+	end
+	main.Size = UDim2.fromOffset(BASE_W, BASE_H)
+	main.Position = UDim2.new(0.5, 0, 0.5, 0)
+	applyResponsiveScale()
+end
+
 return {
 	CreateTab = createTab,
+	SetUIScale = setUIScale,
 	Destroy = function()
 		screenGui:Destroy()
 	end,
