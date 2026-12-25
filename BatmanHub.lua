@@ -1,11 +1,4 @@
--- BATMAN HUB - Notification-style UI (window with sidebar tabs, simple rows)
--- Same library API as BatmanHub.lua: returns { CreateTab, SetUIScale, Destroy }
---   lib.CreateTab(name) -> tab { CreateSection(title, side), Select() }
---   sec.AddToggle / AddButton / AddSlider / AddDropdown / AddInput / AddLabel / AddStatus / AddDiscord
--- Look: dark gradient card, red accent bar, purple (#6900B0) details, white uppercase titles, dim grey text.
--- Light animations (short tweens only, no per-frame loops). Drag the header to move. X / RightControl hides it;
--- the square bat button (same as the old UI) brings it back.
-
+-- BATMAN HUB - Notification-style UI (optimized, independent resize, option dividers, descriptions)
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -21,22 +14,29 @@ local Theme = {
 	BgHover = Color3.fromRGB(32, 30, 40),
 	BgSel = Color3.fromRGB(44, 12, 18),
 	Border = Color3.fromRGB(48, 48, 56),
+	Divider = Color3.fromRGB(48, 48, 58),
 	White = Color3.fromRGB(252, 252, 255),
 	TextDim = Color3.fromRGB(165, 165, 178),
 	Red = Color3.fromRGB(215, 24, 34),
 	RedHover = Color3.fromRGB(240, 50, 60),
-	Purple = Color3.fromRGB(105, 0, 176), -- #6900B0
+	Purple = Color3.fromRGB(105, 0, 176),
 	PurpleHover = Color3.fromRGB(135, 20, 210),
 	PurpleSoft = Color3.fromRGB(170, 110, 225),
 	Off = Color3.fromRGB(52, 52, 60),
 }
 local FONT, FONT_BOLD, FONT_BLACK = Enum.Font.GothamMedium, Enum.Font.GothamBold, Enum.Font.GothamBlack
 local W, H = 600, 340
+local MIN_W, MIN_H = 420, 260
 local SIDE_W = 138
 local ROW_H = 26
 local LOGO_URL = "https://raw.githubusercontent.com/NightBlack4825/image/main/Batman%20Logo.jpg"
 
--- remove old copies
+-- Pre-allocated TweenInfos (avoids per-hover/toggle allocations)
+local TI_FAST = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local TI_MED = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local TI_BACK = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local TI_CLOSE = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+
 for _, root in ipairs({ gethui and gethui() or nil, game:GetService("CoreGui"), player:FindFirstChild("PlayerGui") }) do
 	pcall(function()
 		local old = root and root:FindFirstChild("BatmanHubGUI")
@@ -88,7 +88,6 @@ local function bgGradient(parent)
 		Rotation = 135,
 	}, parent)
 end
--- red -> purple gradient (accent bars, slider fill, dividers)
 local function accentGradient(parent, rotation)
 	return new("UIGradient", {
 		Color = ColorSequence.new({
@@ -107,27 +106,39 @@ local function isMove(i)
 end
 local function up(s) return string.upper(tostring(s or "")) end
 
--- ===== animation helpers (short tweens only) =====
-local function tw(obj, t, props, style, dir)
-	local tween = TweenService:Create(obj, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
+local function tw(obj, ti, props)
+	local tween = TweenService:Create(obj, ti, props)
 	tween:Play()
 	return tween
 end
--- hover: tween the background to hoverColor while the cursor is over it, back to getBase() when it leaves
 local function hover(obj, getBase, hoverColor)
-	obj.MouseEnter:Connect(function() tw(obj, 0.12, { BackgroundColor3 = hoverColor }) end)
-	obj.MouseLeave:Connect(function() tw(obj, 0.15, { BackgroundColor3 = getBase() }) end)
-end
--- press: a small "click" squeeze on buttons
-local function pressFx(btn)
-	local sc = new("UIScale", { Scale = 1 }, btn)
-	btn.MouseButton1Down:Connect(function() tw(sc, 0.08, { Scale = 0.94 }) end)
-	local function release() tw(sc, 0.14, { Scale = 1 }, Enum.EasingStyle.Back) end
-	btn.MouseButton1Up:Connect(release)
-	btn.MouseLeave:Connect(release)
+	obj.MouseEnter:Connect(function() tw(obj, TI_FAST, { BackgroundColor3 = hoverColor }) end)
+	obj.MouseLeave:Connect(function() tw(obj, TI_MED, { BackgroundColor3 = getBase() }) end)
 end
 
--- ===== logo (downloaded once, same method as the old UI) =====
+-- Shared global input handler for all drags/resizes/sliders (eliminates dozens of global listeners)
+local activeDrag = nil
+UserInputService.InputChanged:Connect(function(i)
+	if activeDrag and isMove(i) then
+		if i.UserInputType == Enum.UserInputType.Touch and activeDrag.input and i ~= activeDrag.input then return end
+		if i.UserInputType == Enum.UserInputType.MouseMovement and not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+			local fn = activeDrag.onEnd
+			activeDrag = nil
+			if fn then fn() end
+			return
+		end
+		activeDrag.onMove(i)
+	end
+end)
+UserInputService.InputEnded:Connect(function(i)
+	if activeDrag and isPointer(i) then
+		local fn = activeDrag.onEnd
+		activeDrag = nil
+		if fn then fn() end
+	end
+end)
+
+-- ===== logo =====
 local logoAsset
 local logoWaiters = {}
 local function bindLogo(img, onSet)
@@ -189,7 +200,6 @@ new("UIGradient", {
 bgGradient(win)
 local uiScale = new("UIScale", { Scale = 1 }, win)
 local baseScale = 1
--- batman photo from GitHub as a faint background (like the old UI); loaded together with the logo
 local bgImg = new("ImageLabel", {
 	Name = "BatmanBackground",
 	Size = UDim2.fromScale(1, 1),
@@ -201,7 +211,7 @@ local bgImg = new("ImageLabel", {
 }, win)
 corner(bgImg, 14)
 
--- ===== bat button (same square button as the old UI, restyled) =====
+-- ===== bat button =====
 local batBtn = new("ImageButton", {
 	Name = "BatmanMiniSquare",
 	Size = UDim2.fromOffset(54, 54),
@@ -221,31 +231,19 @@ local batGrad = new("UIGradient", {
 	Color = ColorSequence.new(Color3.fromRGB(14, 14, 18), Color3.fromRGB(40, 0, 64)),
 	Rotation = 135,
 }, batBtn)
-local batAccent = new("Frame", { Size = UDim2.new(0, 3, 1, -16), Position = UDim2.fromOffset(6, 8), BackgroundColor3 = Theme.Red, BorderSizePixel = 0, ZIndex = 4 }, batBtn)
-corner(batAccent, 2)
--- bat "eyes" (kept from the old button; hidden once the logo image loads)
-local eyes = {}
-for _, e in ipairs({ { 13, 25, 16 }, { 30, 25, -16 } }) do
-	local f = new("Frame", { Size = UDim2.fromOffset(11, 3), Position = UDim2.fromOffset(e[1], e[2]), Rotation = e[3], BackgroundColor3 = Theme.White, BorderSizePixel = 0, ZIndex = 4 }, batBtn)
-	corner(f, 2)
-	eyes[#eyes + 1] = f
-end
 bindLogo(batBtn, function()
-	for _, f in ipairs(eyes) do f.Visible = false end
-	batAccent.Visible = false
 	batShade.BackgroundTransparency = 0.82
 	batGrad.Enabled = false
 end)
 batBtn.MouseEnter:Connect(function()
-	tw(batScale, 0.12, { Scale = 1.08 }, Enum.EasingStyle.Back)
-	tw(batStroke, 0.12, { Color = Theme.PurpleHover })
+	tw(batScale, TI_BACK, { Scale = 1.08 })
+	tw(batStroke, TI_FAST, { Color = Theme.PurpleHover })
 end)
 batBtn.MouseLeave:Connect(function()
-	tw(batScale, 0.15, { Scale = 1 })
-	tw(batStroke, 0.15, { Color = Theme.Purple })
+	tw(batScale, TI_MED, { Scale = 1 })
+	tw(batStroke, TI_MED, { Color = Theme.Purple })
 end)
 
--- open / close with a short scale animation
 local animToken = 0
 local function setOpen(v)
 	animToken += 1
@@ -254,46 +252,40 @@ local function setOpen(v)
 		batBtn.Visible = false
 		win.Visible = true
 		uiScale.Scale = baseScale * 0.9
-		tw(uiScale, 0.2, { Scale = baseScale }, Enum.EasingStyle.Back)
+		tw(uiScale, TI_BACK, { Scale = baseScale })
 	else
-		local t = tw(uiScale, 0.12, { Scale = baseScale * 0.9 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local t = tw(uiScale, TI_CLOSE, { Scale = baseScale * 0.9 })
 		t.Completed:Connect(function()
 			if animToken ~= my then return end
 			win.Visible = false
 			uiScale.Scale = baseScale
 			batScale.Scale = 0.65
 			batBtn.Visible = true
-			tw(batScale, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+			tw(batScale, TI_BACK, { Scale = 1 })
 		end)
 	end
 end
 UserInputService.InputBegan:Connect(function(i, processed)
 	if not processed and i.KeyCode == Enum.KeyCode.RightControl then setOpen(not win.Visible) end
 end)
--- the bat button: drag to move, click (without dragging) to open
-do
-	local dragging, moved, startIn, startPos
-	batBtn.InputBegan:Connect(function(i)
-		if isPointer(i) then
-			dragging, moved, startIn, startPos = true, false, i.Position, batBtn.Position
-		end
-	end)
-	UserInputService.InputChanged:Connect(function(i)
-		if dragging and isMove(i) then
-			local d = i.Position - startIn
+
+batBtn.InputBegan:Connect(function(i)
+	if not isPointer(i) then return end
+	local moved, startIn, startPos = false, i.Position, batBtn.Position
+	activeDrag = {
+		input = i,
+		onMove = function(ev)
+			local d = ev.Position - startIn
 			if d.Magnitude > 6 then moved = true end
 			if moved then
 				batBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
 			end
-		end
-	end)
-	UserInputService.InputEnded:Connect(function(i)
-		if dragging and isPointer(i) then
-			dragging = false
+		end,
+		onEnd = function()
 			if not moved then setOpen(true) end
-		end
-	end)
-end
+		end,
+	}
+end)
 
 -- header
 local header = new("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Active = true }, win)
@@ -310,16 +302,17 @@ hTitle.Size = UDim2.fromOffset(110, 38)
 local hStatus = label(header, "", 11, Theme.TextDim, FONT_BOLD)
 hStatus.Position = UDim2.fromOffset(158, 0)
 hStatus.Size = UDim2.new(1, -350, 1, 0)
--- FPS / PING pill
+hStatus.Visible = false
+
 local pill = new("Frame", { Position = UDim2.new(1, -184, 0, 8), Size = UDim2.fromOffset(136, 22), BackgroundColor3 = Theme.BgRow, BorderSizePixel = 0 }, header)
 corner(pill, 11)
 new("UIStroke", { Color = Theme.Purple, Transparency = 0.2, Thickness = 1.1 }, pill)
 local pulse = new("Frame", { Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(9, 8), BackgroundColor3 = Theme.Purple, BorderSizePixel = 0 }, pill)
 corner(pulse, 3)
-TweenService:Create(pulse, TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { BackgroundTransparency = 0.75 }):Play()
-local perf = label(pill, "", 10, Theme.TextDim, FONT_BOLD)
+local perf = label(pill, "FPS -- | PING --ms", 10, Theme.TextDim, FONT_BOLD)
 perf.Position = UDim2.fromOffset(22, 0)
 perf.Size = UDim2.new(1, -26, 1, 0)
+
 local closeBtn = new("TextButton", {
 	Position = UDim2.new(1, -40, 0, 7),
 	Size = UDim2.fromOffset(28, 24),
@@ -333,16 +326,28 @@ local closeBtn = new("TextButton", {
 }, header)
 corner(closeBtn, 8)
 hover(closeBtn, function() return Theme.Red end, Theme.RedHover)
-pressFx(closeBtn)
 closeBtn.MouseButton1Click:Connect(function() setOpen(false) end)
+
 local divider = new("Frame", { Position = UDim2.fromOffset(12, 38), Size = UDim2.new(1, -24, 0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, win)
 accentGradient(divider, 0)
 
+-- FPS/PING updater (only counts RenderStepped while window is visible)
 task.spawn(function()
 	local frames, t0 = 0, os.clock()
-	local conn = RunService.RenderStepped:Connect(function() frames += 1 end)
+	local conn
+	local function syncConn()
+		if win.Visible and not conn then
+			frames, t0 = 0, os.clock()
+			conn = RunService.RenderStepped:Connect(function() frames += 1 end)
+		elseif not win.Visible and conn then
+			conn:Disconnect()
+			conn = nil
+		end
+	end
+	win:GetPropertyChangedSignal("Visible"):Connect(syncConn)
+	syncConn()
 	while gui.Parent do
-		task.wait(0.5)
+		task.wait(0.8)
 		if win.Visible then
 			local now = os.clock()
 			local fps = math.floor(frames / math.max(now - t0, 0.001) + 0.5)
@@ -350,31 +355,25 @@ task.spawn(function()
 			local ping = 0
 			pcall(function() ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5) end)
 			perf.Text = ("FPS %d | PING %dms"):format(fps, ping)
-		else
-			frames, t0 = 0, os.clock()
 		end
 	end
-	conn:Disconnect()
+	if conn then conn:Disconnect() end
 end)
 
 -- drag by header
-do
-	local dragging, startIn, startPos
-	header.InputBegan:Connect(function(i)
-		if isPointer(i) then dragging, startIn, startPos = true, i.Position, win.Position end
-	end)
-	UserInputService.InputChanged:Connect(function(i)
-		if dragging and isMove(i) then
-			local d = i.Position - startIn
+header.InputBegan:Connect(function(i)
+	if not isPointer(i) then return end
+	local startIn, startPos = i.Position, win.Position
+	activeDrag = {
+		input = i,
+		onMove = function(ev)
+			local d = ev.Position - startIn
 			win.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-		end
-	end)
-	UserInputService.InputEnded:Connect(function(i)
-		if dragging and isPointer(i) then dragging = false end
-	end)
-end
+		end,
+	}
+end)
 
--- sidebar: search + tab list
+-- sidebar
 local side = new("Frame", { Position = UDim2.fromOffset(10, 46), Size = UDim2.new(0, SIDE_W, 1, -56), BackgroundTransparency = 1 }, win)
 local searchBox = new("TextBox", {
 	Size = UDim2.new(1, 0, 0, 26),
@@ -392,8 +391,9 @@ local searchBox = new("TextBox", {
 corner(searchBox, 8)
 new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, searchBox)
 local searchStroke = new("UIStroke", { Color = Theme.Border, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, searchBox)
-searchBox.Focused:Connect(function() tw(searchStroke, 0.15, { Color = Theme.Purple }) end)
-searchBox.FocusLost:Connect(function() tw(searchStroke, 0.2, { Color = Theme.Border }) end)
+searchBox.Focused:Connect(function() tw(searchStroke, TI_FAST, { Color = Theme.Purple }) end)
+searchBox.FocusLost:Connect(function() tw(searchStroke, TI_MED, { Color = Theme.Border }) end)
+
 local tabList = new("ScrollingFrame", {
 	Position = UDim2.fromOffset(0, 32),
 	Size = UDim2.new(1, 0, 1, -32),
@@ -407,72 +407,71 @@ local tabList = new("ScrollingFrame", {
 list(tabList, 4)
 new("UIPadding", { PaddingRight = UDim.new(0, 4) }, tabList)
 
--- content area
 local contentArea = new("Frame", { Position = UDim2.fromOffset(SIDE_W + 18, 46), Size = UDim2.new(1, -(SIDE_W + 28), 1, -56), BackgroundTransparency = 1 }, win)
 local pageTitle = label(contentArea, "", 13, Theme.White, FONT_BLACK)
 pageTitle.Size = UDim2.new(1, 0, 0, 22)
 local pagesHolder = new("Frame", { Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 1, -26), BackgroundTransparency = 1, ClipsDescendants = true }, contentArea)
 
--- ===== resize grip (bottom-right corner): drag to make the whole UI bigger / smaller =====
-local grip = new("TextButton", {
-	Name = "ResizeGrip",
-	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -3, 1, -3),
-	Size = UDim2.fromOffset(20, 20),
-	BackgroundTransparency = 1,
-	Text = "",
-	AutoButtonColor = false,
-	ZIndex = 10,
-}, win)
+-- ===== independent resize handles (sides, top, bottom, and bottom-right corner) =====
+local function addResizeHandle(name, pos, size, anchor, modeX, modeY)
+	local h = new("TextButton", {
+		Name = name,
+		AnchorPoint = anchor or Vector2.zero,
+		Position = pos,
+		Size = size,
+		BackgroundTransparency = 1,
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = 10,
+	}, win)
+	h.InputBegan:Connect(function(i)
+		if not isPointer(i) then return end
+		local startIn = i.Position
+		local startSize = Vector2.new(win.Size.X.Offset, win.Size.Y.Offset)
+		local startPos = win.Position
+		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+		local maxW = math.max(MIN_W, (vp.X - 16) / math.max(baseScale, 0.1))
+		local maxH = math.max(MIN_H, (vp.Y - 16) / math.max(baseScale, 0.1))
+		activeDrag = {
+			input = i,
+			onMove = function(ev)
+				local d = (ev.Position - startIn) / math.max(baseScale, 0.1)
+				local newW = startSize.X
+				local newH = startSize.Y
+				if modeX == 1 then
+					newW = math.clamp(startSize.X + d.X, MIN_W, maxW)
+				elseif modeX == -1 then
+					newW = math.clamp(startSize.X - d.X, MIN_W, maxW)
+				end
+				if modeY == 1 then
+					newH = math.clamp(startSize.Y + d.Y, MIN_H, maxH)
+				elseif modeY == -1 then
+					newH = math.clamp(startSize.Y - d.Y, MIN_H, maxH)
+				end
+				local dw = (newW - startSize.X) * baseScale * 0.5 * (modeX or 0)
+				local dh = (newH - startSize.Y) * baseScale * 0.5 * (modeY or 0)
+				win.Size = UDim2.fromOffset(math.floor(newW + 0.5), math.floor(newH + 0.5))
+				win.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + dw, startPos.Y.Scale, startPos.Y.Offset + dh)
+			end,
+		}
+	end)
+	return h
+end
+
+addResizeHandle("ResizeRight", UDim2.new(1, -6, 0, 38), UDim2.new(0, 6, 1, -58), Vector2.zero, 1, 0)
+addResizeHandle("ResizeLeft", UDim2.fromOffset(0, 38), UDim2.new(0, 6, 1, -48), Vector2.zero, -1, 0)
+addResizeHandle("ResizeBottom", UDim2.new(0, 12, 1, -6), UDim2.new(1, -34, 0, 6), Vector2.zero, 0, 1)
+addResizeHandle("ResizeTop", UDim2.fromOffset(12, 0), UDim2.new(1, -24, 0, 5), Vector2.zero, 0, -1)
+
+local grip = addResizeHandle("ResizeGrip", UDim2.new(1, -3, 1, -3), UDim2.fromOffset(20, 20), Vector2.new(1, 1), 1, 1)
 local gripDots = {}
 for _, d in ipairs({ { 14, 14 }, { 8, 14 }, { 14, 8 }, { 2, 14 }, { 8, 8 }, { 14, 2 } }) do
 	local f = new("Frame", { Size = UDim2.fromOffset(3, 3), Position = UDim2.fromOffset(d[1], d[2]), BackgroundColor3 = Theme.TextDim, BorderSizePixel = 0, ZIndex = 11 }, grip)
 	corner(f, 2)
 	gripDots[#gripDots + 1] = f
 end
-grip.MouseEnter:Connect(function() for _, f in ipairs(gripDots) do tw(f, 0.12, { BackgroundColor3 = Theme.Red }) end end)
-grip.MouseLeave:Connect(function() for _, f in ipairs(gripDots) do tw(f, 0.15, { BackgroundColor3 = Theme.TextDim }) end end)
-do
-	local dragging, startIn, startScale, startPos, active
-	-- biggest size allowed: 1920x1080 on screen (and never bigger than the screen itself)
-	local function maxScale()
-		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-		return math.max(0.5, math.min(1920 / W, 1080 / H, (vp.X - 8) / W, (vp.Y - 8) / H))
-	end
-	grip.InputBegan:Connect(function(i)
-		if isPointer(i) then
-			dragging, active, startIn, startScale, startPos = true, i, i.Position, baseScale, win.Position
-			for _, f in ipairs(gripDots) do tw(f, 0.1, { BackgroundColor3 = Theme.Red }) end
-		end
-	end)
-	local function stop()
-		if not dragging then return end
-		dragging = false
-		for _, f in ipairs(gripDots) do tw(f, 0.15, { BackgroundColor3 = Theme.TextDim }) end
-	end
-	UserInputService.InputChanged:Connect(function(i)
-		if not dragging or not isMove(i) then return end
-		-- touch: only the finger that started the drag; mouse: stop if the button is no longer pressed (release missed)
-		if i.UserInputType == Enum.UserInputType.Touch then
-			if i ~= active then return end
-		elseif not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
-			stop()
-			return
-		end
-		local d = i.Position - startIn
-		-- projects the movement onto the window diagonal: the corner follows the cursor 1:1 (no jumps when dragging more in Y than in X)
-		local delta = (d.X * W + d.Y * H) / (W * W + H * H)
-		local new_ = math.clamp(startScale + delta, 0.5, maxScale())
-		-- the window is centered on its position: move it by half of the growth so the top-left corner stays put
-		local grow = Vector2.new(W, H) * (new_ - startScale) / 2
-		win.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + grow.X, startPos.Y.Scale, startPos.Y.Offset + grow.Y)
-		baseScale = new_
-		uiScale.Scale = new_
-	end)
-	UserInputService.InputEnded:Connect(function(i)
-		if dragging and isPointer(i) then stop() end
-	end)
-end
+grip.MouseEnter:Connect(function() for _, f in ipairs(gripDots) do tw(f, TI_FAST, { BackgroundColor3 = Theme.Red }) end end)
+grip.MouseLeave:Connect(function() for _, f in ipairs(gripDots) do tw(f, TI_MED, { BackgroundColor3 = Theme.TextDim }) end end)
 
 -- ============================ tabs / pages ============================
 local tabs = {}
@@ -486,9 +485,15 @@ local function applyVisibility(selected, animate)
 		local any = false
 		for _, sec in ipairs(t.secs) do
 			local secAny = false
+			local firstVisible = true
 			for _, r in ipairs(sec.rows) do
 				local show = (not searching) or (r.title:lower():find(q, 1, true) ~= nil)
-				r.frame.Visible = show and not sec.collapsed
+				local vis = show and not sec.collapsed
+				r.frame.Visible = vis
+				if r.divider then
+					r.divider.Visible = vis and not firstVisible
+				end
+				if vis then firstVisible = false end
 				if show then secAny = true end
 			end
 			sec.frame.Visible = (not searching) or secAny
@@ -497,25 +502,25 @@ local function applyVisibility(selected, animate)
 		local showPage = searching and any or (not searching and on)
 		if showPage and not t.page.Visible and animate then
 			t.page.Position = UDim2.fromOffset(0, 10)
-			tw(t.page, 0.18, { Position = UDim2.fromOffset(0, 0) })
+			tw(t.page, TI_MED, { Position = UDim2.fromOffset(0, 0) })
 		end
 		t.page.Visible = showPage
 		local active = on and not searching
 		t.btnAcc.Visible = active
 		t.active = active
-		tw(t.btn, 0.15, { BackgroundColor3 = active and Theme.BgSel or Theme.BgRow, TextColor3 = active and Theme.White or Theme.TextDim })
+		tw(t.btn, TI_MED, { BackgroundColor3 = active and Theme.BgSel or Theme.BgRow, TextColor3 = active and Theme.White or Theme.TextDim })
 	end
 	pageTitle.Text = searching and "SEARCH" or (selected and up(selected.name) or "")
 end
+
 local function selectTab(t, animate)
 	selectedTab = t
-	for _, x in ipairs(tabs) do x.page.CanvasPosition = Vector2.new(0, 0) end
+	for _, x in ipairs(tabs) do x.page.CanvasPosition = Vector2.zero end
 	applyVisibility(t, animate)
 end
 searchBox:GetPropertyChangedSignal("Text"):Connect(function() applyVisibility(selectedTab, false) end)
 
 local function updateColumns(tab)
-	-- a tab with sections only on the left uses the full width (e.g. Credits)
 	local hasRight = tab.rightCount > 0
 	tab.left.Size = hasRight and UDim2.new(0.5, -4, 0, 0) or UDim2.new(1, 0, 0, 0)
 	tab.right.Visible = hasRight
@@ -535,7 +540,7 @@ local function createSection(tab, titleText, sideName)
 	}, col)
 	corner(secFrame, 10)
 	new("UIStroke", { Color = Color3.fromRGB(150, 22, 32), Transparency = 0.45, Thickness = 1.1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, secFrame)
-	list(secFrame, 6)
+	list(secFrame, 5)
 	new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 8) }, secFrame)
 
 	local head = new("TextButton", { LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, AutoButtonColor = false, Text = "" }, secFrame)
@@ -556,12 +561,24 @@ local function createSection(tab, titleText, sideName)
 	head.MouseButton1Click:Connect(function()
 		secInfo.collapsed = not secInfo.collapsed
 		sign.Text = secInfo.collapsed and "+" or "-"
-		tw(sign, 0.15, { TextColor3 = secInfo.collapsed and Theme.TextDim or Theme.RedHover })
+		tw(sign, TI_MED, { TextColor3 = secInfo.collapsed and Theme.TextDim or Theme.RedHover })
 		applyVisibility(selectedTab, false)
 	end)
 
 	local sec = {}
-	local function addRow(titleStr, height, auto)
+	local function addRow(titleStr, height, auto, combineWithNext)
+		local prev = secInfo.rows[#secInfo.rows]
+		local div = nil
+		if prev and not prev.combineWithNext then
+			order += 1
+			div = new("Frame", {
+				LayoutOrder = order,
+				Size = UDim2.new(1, 0, 0, 1),
+				BackgroundColor3 = Theme.Divider,
+				BackgroundTransparency = 0.4,
+				BorderSizePixel = 0,
+			}, secFrame)
+		end
 		order += 1
 		local row = new("Frame", {
 			LayoutOrder = order,
@@ -569,15 +586,39 @@ local function createSection(tab, titleText, sideName)
 			AutomaticSize = auto and Enum.AutomaticSize.Y or Enum.AutomaticSize.None,
 			BackgroundTransparency = 1,
 		}, secFrame)
-		secInfo.rows[#secInfo.rows + 1] = { frame = row, title = tostring(titleStr or "") }
+		secInfo.rows[#secInfo.rows + 1] = {
+			frame = row,
+			divider = div,
+			title = tostring(titleStr or ""),
+			combineWithNext = combineWithNext == true,
+		}
 		return row
+	end
+
+	local function attachDesc(row, desc, yOff, rightPad)
+		if type(desc) ~= "string" or desc == "" then return end
+		row.AutomaticSize = Enum.AutomaticSize.Y
+		local dLbl = new("TextLabel", {
+			Position = UDim2.fromOffset(0, yOff or (ROW_H - 3)),
+			Size = UDim2.new(1, -(rightPad or 0), 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			Text = desc,
+			TextSize = 10,
+			Font = FONT,
+			TextColor3 = Theme.TextDim,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			TextWrapped = true,
+		}, row)
+		new("UIPadding", { PaddingBottom = UDim.new(0, 3) }, dLbl)
 	end
 
 	-- ---------- toggle ----------
 	function sec.AddToggle(titleStr, desc, default, callback)
 		local state = default == true
-		local row = addRow(titleStr)
-		local btn = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, row)
+		local row = addRow(titleStr, ROW_H, type(desc) == "string" and desc ~= "")
+		local btn = new("TextButton", { Size = UDim2.new(1, 0, 0, ROW_H), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, row)
 		local lbl = label(btn, tostring(titleStr), 12, state and Theme.White or Theme.TextDim, FONT_BOLD)
 		lbl.Size = UDim2.new(1, -44, 1, 0)
 		local track = new("Frame", { Size = UDim2.fromOffset(32, 16), Position = UDim2.new(1, -32, 0.5, -8), BackgroundColor3 = state and Theme.Red or Theme.Off, BorderSizePixel = 0 }, btn)
@@ -585,18 +626,18 @@ local function createSection(tab, titleText, sideName)
 		local trackStroke = new("UIStroke", { Color = state and Theme.Purple or Theme.Border, Thickness = 1 }, track)
 		local knob = new("Frame", { Size = UDim2.fromOffset(12, 12), Position = state and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2), BackgroundColor3 = Theme.White, BorderSizePixel = 0 }, track)
 		corner(knob, 6)
-		local function apply(animate)
-			local d = animate and 0.16 or 0
-			tw(track, d, { BackgroundColor3 = state and Theme.Red or Theme.Off })
-			tw(trackStroke, d, { Color = state and Theme.Purple or Theme.Border })
-			tw(knob, d, { Position = state and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2) }, Enum.EasingStyle.Back)
-			tw(lbl, d, { TextColor3 = state and Theme.White or Theme.TextDim })
+		attachDesc(row, desc, ROW_H - 3, 40)
+		local function apply()
+			tw(track, TI_MED, { BackgroundColor3 = state and Theme.Red or Theme.Off })
+			tw(trackStroke, TI_MED, { Color = state and Theme.Purple or Theme.Border })
+			tw(knob, TI_BACK, { Position = state and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2) })
+			tw(lbl, TI_MED, { TextColor3 = state and Theme.White or Theme.TextDim })
 		end
 		local function set(v)
 			v = v == true
 			if v == state then return end
 			state = v
-			apply(true)
+			apply()
 			if callback then callback(state) end
 		end
 		btn.MouseButton1Click:Connect(function() set(not state) end)
@@ -604,9 +645,10 @@ local function createSection(tab, titleText, sideName)
 	end
 
 	-- ---------- button ----------
-	function sec.AddButton(titleStr, btnLabel, callback)
-		local row = addRow(titleStr)
-		local lbl = label(row, tostring(titleStr), 12, Theme.White, FONT_BOLD)
+	function sec.AddButton(titleStr, btnLabel, callback, desc)
+		local row = addRow(titleStr, ROW_H, type(desc) == "string" and desc ~= "")
+		local top = new("Frame", { Size = UDim2.new(1, 0, 0, ROW_H), BackgroundTransparency = 1 }, row)
+		local lbl = label(top, tostring(titleStr), 12, Theme.White, FONT_BOLD)
 		lbl.Size = UDim2.new(1, -76, 1, 0)
 		local b = new("TextButton", {
 			Size = UDim2.fromOffset(70, 20),
@@ -619,10 +661,10 @@ local function createSection(tab, titleText, sideName)
 			Font = FONT_BOLD,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			AutoButtonColor = false,
-		}, row)
+		}, top)
 		corner(b, 6)
 		hover(b, function() return Theme.Red end, Theme.RedHover)
-		pressFx(b)
+		attachDesc(row, desc, ROW_H - 3, 76)
 		b.MouseButton1Click:Connect(function()
 			if callback then task.spawn(pcall, callback) end
 		end)
@@ -630,12 +672,12 @@ local function createSection(tab, titleText, sideName)
 	end
 
 	-- ---------- slider ----------
-	function sec.AddSlider(titleStr, minV, maxV, defV, callback, decimals)
+	function sec.AddSlider(titleStr, minV, maxV, defV, callback, decimals, desc)
 		minV, maxV = tonumber(minV) or 0, tonumber(maxV) or 100
 		decimals = tonumber(decimals) or 0
 		local mult = 10 ^ decimals
 		local value = math.clamp(tonumber(defV) or minV, minV, maxV)
-		local row = addRow(titleStr, 36)
+		local row = addRow(titleStr, 36, type(desc) == "string" and desc ~= "")
 		local lbl = label(row, tostring(titleStr), 12, Theme.White, FONT_BOLD)
 		lbl.Size = UDim2.new(1, -50, 0, 18)
 		local valLbl = label(row, "", 11, Theme.RedHover, FONT_BOLD)
@@ -647,6 +689,7 @@ local function createSection(tab, titleText, sideName)
 		local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, track)
 		corner(fill, 3)
 		accentGradient(fill, 0)
+		attachDesc(row, desc, 34, 0)
 		local function show()
 			local rel = (maxV > minV) and (value - minV) / (maxV - minV) or 0
 			fill.Size = UDim2.fromScale(math.clamp(rel, 0, 1), 1)
@@ -660,27 +703,20 @@ local function createSection(tab, titleText, sideName)
 			if callback then callback(value) end
 		end
 		show()
-		local dragging = false
 		local function fromX(x)
 			local w = track.AbsoluteSize.X
 			if w <= 0 then return end
 			set(minV + math.clamp((x - track.AbsolutePosition.X) / w, 0, 1) * (maxV - minV))
 		end
 		track.InputBegan:Connect(function(i)
-			if isPointer(i) then
-				dragging = true
-				tab.page.ScrollingEnabled = false
-				fromX(i.Position.X)
-			end
-		end)
-		UserInputService.InputChanged:Connect(function(i)
-			if dragging and isMove(i) then fromX(i.Position.X) end
-		end)
-		UserInputService.InputEnded:Connect(function(i)
-			if dragging and isPointer(i) then
-				dragging = false
-				tab.page.ScrollingEnabled = true
-			end
+			if not isPointer(i) then return end
+			tab.page.ScrollingEnabled = false
+			fromX(i.Position.X)
+			activeDrag = {
+				input = i,
+				onMove = function(ev) fromX(ev.Position.X) end,
+				onEnd = function() tab.page.ScrollingEnabled = true end,
+			}
 		end)
 		return { Set = function(v) set(tonumber(v) or value) end, Get = function() return value end }
 	end
@@ -709,8 +745,22 @@ local function createSection(tab, titleText, sideName)
 		caret.Position = UDim2.new(1, -14, 0, 0)
 		caret.Size = UDim2.fromOffset(12, 20)
 		caret.TextXAlignment = Enum.TextXAlignment.Center
+		if type(desc) == "string" and desc ~= "" then
+			new("TextLabel", {
+				LayoutOrder = 2,
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				Text = desc,
+				TextSize = 10,
+				Font = FONT,
+				TextColor3 = Theme.TextDim,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextWrapped = true,
+			}, row)
+		end
 		local optFrame = new("ScrollingFrame", {
-			LayoutOrder = 2,
+			LayoutOrder = 3,
 			Size = UDim2.new(1, 0, 0, 0),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
@@ -741,7 +791,7 @@ local function createSection(tab, titleText, sideName)
 			valLbl.Text = display()
 			for name, b in pairs(buttons) do
 				local sel = isSel(name)
-				tw(b, 0.12, { BackgroundColor3 = sel and Theme.BgSel or Theme.BgHover, TextColor3 = sel and Theme.White or Theme.TextDim })
+				tw(b, TI_FAST, { BackgroundColor3 = sel and Theme.BgSel or Theme.BgHover, TextColor3 = sel and Theme.White or Theme.TextDim })
 				b.Text = (sel and "> " or "   ") .. tostring(name)
 			end
 		end
@@ -753,9 +803,9 @@ local function createSection(tab, titleText, sideName)
 			if v then
 				optFrame.Visible = true
 				optFrame.Size = UDim2.new(1, 0, 0, 0)
-				tw(optFrame, 0.16, { Size = UDim2.new(1, 0, 0, target) })
+				tw(optFrame, TI_MED, { Size = UDim2.new(1, 0, 0, target) })
 			else
-				local t = tw(optFrame, 0.12, { Size = UDim2.new(1, 0, 0, 0) })
+				local t = tw(optFrame, TI_FAST, { Size = UDim2.new(1, 0, 0, 0) })
 				t.Completed:Connect(function() if not open then optFrame.Visible = false end end)
 			end
 		end
@@ -814,8 +864,9 @@ local function createSection(tab, titleText, sideName)
 
 	-- ---------- input ----------
 	function sec.AddInput(titleStr, desc, default, placeholder, callback)
-		local row = addRow(titleStr)
-		local lbl = label(row, tostring(titleStr), 12, Theme.White, FONT_BOLD)
+		local row = addRow(titleStr, ROW_H, type(desc) == "string" and desc ~= "")
+		local top = new("Frame", { Size = UDim2.new(1, 0, 0, ROW_H), BackgroundTransparency = 1 }, row)
+		local lbl = label(top, tostring(titleStr), 12, Theme.White, FONT_BOLD)
 		lbl.Size = UDim2.new(0.45, -4, 1, 0)
 		local box = new("TextBox", {
 			Position = UDim2.new(0.45, 0, 0.5, -10),
@@ -831,15 +882,16 @@ local function createSection(tab, titleText, sideName)
 			ClearTextOnFocus = false,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd,
-		}, row)
+		}, top)
 		corner(box, 6)
 		new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, box)
 		local bs = new("UIStroke", { Color = Theme.Purple, Transparency = 0.6, Thickness = 1 }, box)
-		box.Focused:Connect(function() tw(bs, 0.15, { Transparency = 0 }) end)
+		box.Focused:Connect(function() tw(bs, TI_FAST, { Transparency = 0 }) end)
 		box.FocusLost:Connect(function()
-			tw(bs, 0.2, { Transparency = 0.6 })
+			tw(bs, TI_MED, { Transparency = 0.6 })
 			if callback then callback(box.Text) end
 		end)
+		attachDesc(row, desc, ROW_H - 3, 0)
 		return {
 			Set = function(v)
 				box.Text = tostring(v or "")
@@ -851,10 +903,11 @@ local function createSection(tab, titleText, sideName)
 
 	-- ---------- label / status ----------
 	local function textRow(titleStr, value, isStatus)
-		local row = addRow(titleStr, 0, true)
+		local name = (tostring(titleStr or ""):gsub("%s*:%s*$", ""))
+		local isTimerPair = isStatus and name:lower():find("time", 1, true) ~= nil
+		local row = addRow(titleStr, 0, true, isTimerPair)
 		local xOff = 0
 		if isStatus then
-			-- status: small card with a red dot, like the old UI ("State: Idle")
 			row.BackgroundTransparency = 0.35
 			row.BackgroundColor3 = Color3.fromRGB(40, 12, 18)
 			corner(row, 7)
@@ -877,14 +930,10 @@ local function createSection(tab, titleText, sideName)
 			TextWrapped = true,
 		}, row)
 		new("UIPadding", { PaddingTop = UDim.new(0, isStatus and 6 or 3), PaddingBottom = UDim.new(0, isStatus and 6 or 3) }, txt)
-		local name = (tostring(titleStr or ""):gsub("%s*:%s*$", ""))
-		local mirrored = isStatus and (not tab.statusTxt) and name:lower():find("status", 1, true) ~= nil
-		if mirrored then tab.statusTxt = true end
 		local function set(v)
 			v = tostring(v == nil and "" or v)
 			if isStatus then
 				txt.Text = '<font color="rgb(200,200,212)">' .. name .. ":</font> " .. v
-				if mirrored then hStatus.Text = (v:gsub("<[^>]+>", "")) end
 			else
 				txt.Text = (name ~= "" and (name .. " ") or "") .. v
 			end
@@ -895,7 +944,7 @@ local function createSection(tab, titleText, sideName)
 	function sec.AddLabel(titleStr, subtitle) return textRow(titleStr, subtitle, false) end
 	function sec.AddStatus(labelText, value) return textRow(labelText, value, true) end
 
-	-- ---------- discord card: logo + title + description + link + Join ----------
+	-- ---------- discord card ----------
 	function sec.AddDiscord(titleStr, desc, link)
 		link = tostring(link or "")
 		if link ~= "" and not link:find("^https?://") then
@@ -914,7 +963,6 @@ local function createSection(tab, titleText, sideName)
 		new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 9) }, card)
 		list(card, 7)
 
-		-- link (tap to copy)
 		local linkBtn = new("TextButton", {
 			LayoutOrder = 1,
 			Size = UDim2.new(1, 0, 0, 0),
@@ -929,7 +977,6 @@ local function createSection(tab, titleText, sideName)
 			AutoButtonColor = false,
 		}, card)
 
-		-- logo + title + description
 		local top = new("Frame", { LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 36), BackgroundTransparency = 1 }, card)
 		local icon = new("Frame", { Size = UDim2.fromOffset(34, 34), BackgroundColor3 = Theme.BgRow, BorderSizePixel = 0 }, top)
 		corner(icon, 8)
@@ -945,7 +992,6 @@ local function createSection(tab, titleText, sideName)
 		t2.Size = UDim2.new(1, -42, 0, 14)
 		t2.TextTruncate = Enum.TextTruncate.AtEnd
 
-		-- Join button: copies the link and asks the Discord app to open the invite (same as the old UI)
 		local join = new("TextButton", {
 			LayoutOrder = 3,
 			Size = UDim2.new(1, 0, 0, 24),
@@ -959,7 +1005,6 @@ local function createSection(tab, titleText, sideName)
 		}, card)
 		corner(join, 6)
 		hover(join, function() return Theme.Purple end, Theme.PurpleHover)
-		pressFx(join)
 		local function joinDiscord()
 			local copied = typeof(setclipboard) == "function" and pcall(setclipboard, link)
 			local code = string.match(link, "discord%.gg/([%w%-_]+)") or string.match(link, "discord%.com/invite/([%w%-_]+)")
@@ -1047,17 +1092,15 @@ local function fitScale()
 	return math.max(0.5, math.min((vp.X - 16) / W, (vp.Y - 16) / H, 1.6))
 end
 local function setUIScale(mult)
-	-- Small 1 / Normal 1.2 / Big 1.4 (limited so the window always fits the screen)
 	local base = math.min(fitScale(), 1)
 	baseScale = math.clamp(math.min(base * (tonumber(mult) or 1), fitScale()), 0.5, 1.6)
 	uiScale.Scale = baseScale
 end
 setUIScale(1)
 
--- opening animation on load
 do
 	uiScale.Scale = baseScale * 0.92
-	tw(uiScale, 0.25, { Scale = baseScale }, Enum.EasingStyle.Back)
+	tw(uiScale, TI_BACK, { Scale = baseScale })
 end
 
 return {
