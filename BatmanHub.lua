@@ -31,11 +31,23 @@ local SIDE_W = 138
 local ROW_H = 26
 local LOGO_URL = "https://raw.githubusercontent.com/NightBlack4825/image/main/Batman%20Logo.jpg"
 
--- Pre-allocated TweenInfos (avoids per-hover/toggle allocations)
+-- Pre-allocated TweenInfos & NumberSequences
 local TI_FAST = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local TI_MED = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local TI_BACK = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local TI_CLOSE = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local DIVIDER_TRANS = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.12, 0.35),
+	NumberSequenceKeypoint.new(0.5, 0),
+	NumberSequenceKeypoint.new(0.88, 0.35),
+	NumberSequenceKeypoint.new(1, 1),
+})
+local DIVIDER_COLOR = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Theme.Purple),
+	ColorSequenceKeypoint.new(0.5, Theme.Red),
+	ColorSequenceKeypoint.new(1, Theme.Purple),
+})
 
 for _, root in ipairs({ gethui and gethui() or nil, game:GetService("CoreGui"), player:FindFirstChild("PlayerGui") }) do
 	pcall(function()
@@ -508,7 +520,14 @@ local function applyVisibility(selected, animate)
 		local active = on and not searching
 		t.btnAcc.Visible = active
 		t.active = active
-		tw(t.btn, TI_MED, { BackgroundColor3 = active and Theme.BgSel or Theme.BgRow, TextColor3 = active and Theme.White or Theme.TextDim })
+		local bgTarget = active and Theme.BgSel or Theme.BgRow
+		local txtTarget = active and Theme.White or Theme.TextDim
+		if animate then
+			tw(t.btn, TI_MED, { BackgroundColor3 = bgTarget, TextColor3 = txtTarget })
+		else
+			t.btn.BackgroundColor3 = bgTarget
+			t.btn.TextColor3 = txtTarget
+		end
 	end
 	pageTitle.Text = searching and "SEARCH" or (selected and up(selected.name) or "")
 end
@@ -574,10 +593,11 @@ local function createSection(tab, titleText, sideName)
 			div = new("Frame", {
 				LayoutOrder = order,
 				Size = UDim2.new(1, 0, 0, 1),
-				BackgroundColor3 = Theme.Divider,
-				BackgroundTransparency = 0.4,
+				BackgroundColor3 = Color3.new(1, 1, 1),
+				BackgroundTransparency = 0.62,
 				BorderSizePixel = 0,
 			}, secFrame)
+			new("UIGradient", { Color = DIVIDER_COLOR, Transparency = DIVIDER_TRANS }, div)
 		end
 		order += 1
 		local row = new("Frame", {
@@ -787,11 +807,18 @@ local function createSection(tab, titleText, sideName)
 		local function isSel(name)
 			return multi and selected[name] == true or (not multi and current == name)
 		end
-		local function refreshVisual()
+		local function refreshVisual(animate)
 			valLbl.Text = display()
 			for name, b in pairs(buttons) do
 				local sel = isSel(name)
-				tw(b, TI_FAST, { BackgroundColor3 = sel and Theme.BgSel or Theme.BgHover, TextColor3 = sel and Theme.White or Theme.TextDim })
+				local bg = sel and Theme.BgSel or Theme.BgHover
+				local tc = sel and Theme.White or Theme.TextDim
+				if animate then
+					tw(b, TI_FAST, { BackgroundColor3 = bg, TextColor3 = tc })
+				else
+					b.BackgroundColor3 = bg
+					b.TextColor3 = tc
+				end
 				b.Text = (sel and "> " or "   ") .. tostring(name)
 			end
 		end
@@ -815,7 +842,7 @@ local function createSection(tab, titleText, sideName)
 			else
 				current = v
 			end
-			refreshVisual()
+			refreshVisual(true)
 			if callback then callback(getVal()) end
 		end
 		local function build()
@@ -843,7 +870,7 @@ local function createSection(tab, titleText, sideName)
 					if not multi then setOpenList(false) end
 				end)
 			end
-			refreshVisual()
+			refreshVisual(false)
 			if open then optFrame.Size = UDim2.new(1, 0, 0, math.min(#options * 24 + 2, 130)) end
 		end
 		head.MouseButton1Click:Connect(function() setOpenList(not open) end)
@@ -903,7 +930,7 @@ local function createSection(tab, titleText, sideName)
 
 	-- ---------- label / status ----------
 	local function textRow(titleStr, value, isStatus)
-		local name = (tostring(titleStr or ""):gsub("%s*:%s*$", ""))
+		local name = (tostring(titleStr or ""):gsub("[%s?:]+$", ""))
 		local isTimerPair = isStatus and name:lower():find("time", 1, true) ~= nil
 		local row = addRow(titleStr, 0, true, isTimerPair)
 		local xOff = 0
